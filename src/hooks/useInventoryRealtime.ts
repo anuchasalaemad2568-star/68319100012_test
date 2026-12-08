@@ -1,26 +1,17 @@
 import { useEffect, useState } from 'react';
 import { collection, limit, onSnapshot, query, where } from 'firebase/firestore';
 import { DEFAULT_STORE_ID, OperationType, db, handleFirestoreError } from '../lib/firebase';
-import { useAuth } from '../context/AuthContext';
+import { ensureDefaultStore } from '../services/inventoryService';
 import type { Product, StockTransaction } from '../types/inventory';
 
 export function useInventoryRealtime() {
-  const { user, authReady, storeReady } = useAuth();
   const [products, setProducts] = useState<Product[]>([]);
   const [transactions, setTransactions] = useState<StockTransaction[]>([]);
   const [loadingProducts, setLoadingProducts] = useState(true);
   const [loadingTransactions, setLoadingTransactions] = useState(true);
 
-  const uid = user?.uid;
-
   useEffect(() => {
-    if (!authReady || !storeReady || !uid) {
-      setProducts([]);
-      setTransactions([]);
-      setLoadingProducts(false);
-      setLoadingTransactions(false);
-      return;
-    }
+    void ensureDefaultStore();
 
     setLoadingProducts(true);
     setLoadingTransactions(true);
@@ -108,7 +99,7 @@ export function useInventoryRealtime() {
       unsubProducts();
       unsubTx();
     };
-  }, [authReady, storeReady, uid]);
+  }, []);
 
   return {
     products,

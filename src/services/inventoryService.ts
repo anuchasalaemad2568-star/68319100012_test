@@ -14,9 +14,10 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import {
+  DEFAULT_STAFF_NAME,
+  DEFAULT_STAFF_UID,
   DEFAULT_STORE_ID,
   OperationType,
-  auth,
   db,
   handleFirestoreError,
 } from '../lib/firebase';
@@ -30,76 +31,26 @@ const clampInt = (value: number, min: number, max: number) => {
   return Math.min(max, Math.max(min, n));
 };
 
-export async function ensureStoreAndMembership(
-  uid: string,
-  displayName: string,
-  email: string
-): Promise<void> {
-  const safeName = clampStr(displayName || email.split('@')[0] || 'พนักงานคลังสินค้า', 100);
-  const safeEmail = clampStr(email, 200);
-
-  // 1. Ensure private PII profile exists
-  const privateRef = doc(db, 'users', uid, 'private', 'info');
-  try {
-    const privateSnap = await getDoc(privateRef);
-    if (!privateSnap.exists()) {
-      await setDoc(privateRef, {
-        uid,
-        email: safeEmail,
-        displayName: safeName,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    } else {
-      await updateDoc(privateRef, {
-        email: safeEmail,
-        displayName: safeName,
-        updatedAt: serverTimestamp(),
-      });
-    }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `users/${uid}/private/info`);
-  }
-
-  // 2. Ensure store membership exists (Master Gate for products & transactions)
-  const memberRef = doc(db, 'stores', DEFAULT_STORE_ID, 'members', uid);
-  try {
-    const memberSnap = await getDoc(memberRef);
-    if (!memberSnap.exists()) {
-      await setDoc(memberRef, {
-        storeId: DEFAULT_STORE_ID,
-        uid,
-        displayName: safeName,
-        role: 'staff',
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `stores/${DEFAULT_STORE_ID}/members/${uid}`);
-  }
-
-  // 3. Ensure root store document exists
+export async function ensureDefaultStore(): Promise<void> {
   const storeRef = doc(db, 'stores', DEFAULT_STORE_ID);
   try {
     const storeSnap = await getDoc(storeRef);
     if (!storeSnap.exists()) {
       await setDoc(storeRef, {
         name: '68319100012_test',
-        ownerId: uid,
+        ownerId: DEFAULT_STAFF_UID,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
     }
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `stores/${DEFAULT_STORE_ID}`);
+    console.warn('Could not verify root store document:', error);
   }
 }
 
 export async function createProduct(
   form: ProductFormData,
-  uid: string,
-  staffName: string
+  staffName: string = DEFAULT_STAFF_NAME
 ): Promise<string> {
   const barcode = clampStr(form.barcode, 64);
   const name = clampStr(form.name, 160);
@@ -144,7 +95,7 @@ export async function createProduct(
     stock_quantity: stockQuantity,
     min_stock_alert: minStockAlert,
     unit,
-    createdBy: uid,
+    createdBy: DEFAULT_STAFF_UID,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
@@ -161,8 +112,8 @@ export async function createProduct(
       quantity: stockQuantity,
       previousStock: 0,
       newStock: stockQuantity,
-      staffName: clampStr(staffName || 'พนักงานคลังสินค้า', 100),
-      staffUid: uid,
+      staffName: clampStr(staffName || DEFAULT_STAFF_NAME, 100),
+      staffUid: DEFAULT_STAFF_UID,
       note: 'ยอดตั้งต้นเมื่อเพิ่มสินค้าใหม่',
       createdAt: serverTimestamp(),
     });
@@ -172,7 +123,11 @@ export async function createProduct(
     await batch.commit();
     return productRef.id;
   } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, `stores/${DEFAULT_STORE_ID}/products/${productRef.id}`);
+    handleFirestoreError(
+      error,
+      OperationType.CREATE,
+      `stores/${DEFAULT_STORE_ID}/products/${productRef.id}`
+    );
   }
 }
 
@@ -211,7 +166,11 @@ export async function updateProduct(
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `stores/${DEFAULT_STORE_ID}/products/${productId}`);
+    handleFirestoreError(
+      error,
+      OperationType.UPDATE,
+      `stores/${DEFAULT_STORE_ID}/products/${productId}`
+    );
   }
 }
 
@@ -220,7 +179,11 @@ export async function deleteProduct(productId: string): Promise<void> {
   try {
     await deleteDoc(productRef);
   } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, `stores/${DEFAULT_STORE_ID}/products/${productId}`);
+    handleFirestoreError(
+      error,
+      OperationType.DELETE,
+      `stores/${DEFAULT_STORE_ID}/products/${productId}`
+    );
   }
 }
 
@@ -238,20 +201,12 @@ export async function recordStockMovement(params: {
   staffName: string;
   note?: string;
 }): Promise<{ previousStock: number; newStock: number }> {
-  const uid = auth.currentUser?.uid;
-  if (!uid) {
-    throw new StockValidationError('กรุณาเข้าสู่ระบบก่อนทำรายการ');
-  }
-
   const qty = clampInt(params.quantity, 0, 1000000);
   if (qty <= 0) {
     throw new StockValidationError('กรุณาระบุจำนวนสินค้ามากกว่า 0');
   }
 
-  const safeStaff = clampStr(
-    params.staffName || auth.currentUser?.displayName || auth.currentUser?.email || 'พนักงาน',
-    100
-  );
+  const safeStaff = clampStr(params.staffName || DEFAULT_STAFF_NAME, 100);
   const safeNote = clampStr(params.note || '', 300);
 
   const productRef = doc(db, 'stores', DEFAULT_STORE_ID, 'products', params.productId);
@@ -292,7 +247,7 @@ export async function recordStockMovement(params: {
         previousStock,
         newStock,
         staffName: safeStaff,
-        staffUid: uid,
+        staffUid: DEFAULT_STAFF_UID,
         note: safeNote,
         createdAt: serverTimestamp(),
       });
@@ -313,7 +268,9 @@ export async function recordStockMovement(params: {
   }
 }
 
-export async function seedSampleProducts(uid: string, staffName: string): Promise<number> {
+export async function seedSampleProducts(
+  staffName: string = DEFAULT_STAFF_NAME
+): Promise<number> {
   const productsCol = collection(db, 'stores', DEFAULT_STORE_ID, 'products');
   const existing = await getDocs(
     query(productsCol, where('storeId', '==', DEFAULT_STORE_ID), limit(1))
@@ -374,7 +331,7 @@ export async function seedSampleProducts(uid: string, staffName: string): Promis
   ];
 
   const batch = writeBatch(db);
-  const safeStaff = clampStr(staffName || 'พนักงานคลังสินค้า', 100);
+  const safeStaff = clampStr(staffName || DEFAULT_STAFF_NAME, 100);
 
   for (const item of samples) {
     const productRef = doc(productsCol);
@@ -386,7 +343,7 @@ export async function seedSampleProducts(uid: string, staffName: string): Promis
       stock_quantity: item.stock_quantity,
       min_stock_alert: item.min_stock_alert,
       unit: item.unit,
-      createdBy: uid,
+      createdBy: DEFAULT_STAFF_UID,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -403,7 +360,7 @@ export async function seedSampleProducts(uid: string, staffName: string): Promis
       previousStock: 0,
       newStock: item.stock_quantity,
       staffName: safeStaff,
-      staffUid: uid,
+      staffUid: DEFAULT_STAFF_UID,
       note: 'นำเข้าข้อมูลสินค้าเริ่มต้น',
       createdAt: serverTimestamp(),
     });

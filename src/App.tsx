@@ -9,13 +9,11 @@ import {
   CheckCircle2,
   History,
   LayoutDashboard,
-  LogIn,
-  LogOut,
   Package,
   QrCode,
+  User,
   X,
 } from 'lucide-react';
-import { AuthProvider, useAuth } from './context/AuthContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { DashboardView } from './components/DashboardView';
 import { ProductsView } from './components/ProductsView';
@@ -26,6 +24,7 @@ import { StockActionModal } from './components/StockActionModal';
 import { DeleteConfirmModal } from './components/DeleteConfirmModal';
 import { ProductQrModal } from './components/ProductQrModal';
 import { useInventoryRealtime } from './hooks/useInventoryRealtime';
+import { DEFAULT_STAFF_NAME } from './lib/firebase';
 import {
   createProduct,
   deleteProduct,
@@ -42,9 +41,9 @@ const NAV_ITEMS: { id: NavTab; label: string; icon: React.ComponentType<{ classN
 ];
 
 function InventoryWorkspace() {
-  const { user, authReady, storeReady, signingIn, authError, signInWithGoogle, signOut } = useAuth();
   const { products, transactions, loading } = useInventoryRealtime();
 
+  const [staffName, setStaffName] = useState<string>(DEFAULT_STAFF_NAME);
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
   const [productModalOpen, setProductModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
@@ -65,77 +64,7 @@ function InventoryWorkspace() {
     }, 4500);
   };
 
-  if (!authReady) {
-    return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
-        <div className="text-sm font-medium text-slate-600">กำลังตรวจสอบสิทธิ์ผู้ใช้งาน...</div>
-      </div>
-    );
-  }
-
-  if (!user) {
-    return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
-        <div className="max-w-md w-full bg-white border border-slate-200 rounded-xl p-8 space-y-6">
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0">
-              <Boxes className="w-6 h-6" />
-            </div>
-            <div>
-              <h1 className="text-xl font-bold text-slate-900 tracking-tight">68319100012_test</h1>
-              <p className="text-sm text-slate-500">ระบบจัดการสต็อกและคลังสินค้าร้านค้าปลีก</p>
-            </div>
-          </div>
-
-          <div className="space-y-2 text-sm text-slate-600 leading-relaxed">
-            <p>
-              เข้าสู่ระบบด้วยบัญชี Google เพื่อจัดการรายการสินค้า สแกน Barcode / QR Code และบันทึกรับเข้า-เบิกจ่ายแบบ Real-time ร่วมกับพนักงานทุกคนในร้าน
-            </p>
-          </div>
-
-          {authError && (
-            <div className="p-3 text-sm text-red-800 bg-red-50 border border-red-200 rounded-lg">
-              {authError}
-            </div>
-          )}
-
-          <button
-            type="button"
-            disabled={signingIn}
-            onClick={signInWithGoogle}
-            className="w-full inline-flex items-center justify-center gap-2.5 px-4 py-2.5 text-sm font-semibold text-white bg-blue-700 rounded-lg hover:bg-blue-800 disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
-          >
-            <LogIn className="w-4 h-4" />
-            {signingIn ? 'กำลังเปิดหน้าต่างเข้าสู่ระบบ...' : 'เข้าสู่ระบบด้วย Google'}
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  if (!storeReady) {
-    return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
-        <div className="max-w-sm w-full bg-white border border-slate-200 rounded-xl p-6 text-center space-y-3">
-          <div className="text-sm font-medium text-slate-800">
-            {authError ? authError : 'กำลังเตรียมพื้นที่คลังสินค้า...'}
-          </div>
-          {authError && (
-            <button
-              type="button"
-              onClick={signOut}
-              className="px-4 py-2 text-xs font-medium text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200"
-            >
-              ออกจากระบบ
-            </button>
-          )}
-        </div>
-      </div>
-    );
-  }
-
-  const staffDisplayName =
-    user.displayName || user.email?.split('@')[0] || 'พนักงานคลังสินค้า';
+  const activeStaffName = staffName.trim() || DEFAULT_STAFF_NAME;
 
   const lowStockCount = products.filter(
     (p) => p.stock_quantity <= p.min_stock_alert
@@ -151,7 +80,7 @@ function InventoryWorkspace() {
       await updateProduct(productId, data, products);
       showToast(`อัปเดตข้อมูล "${data.name}" เรียบร้อยแล้ว`);
     } else {
-      await createProduct(data, user.uid, staffDisplayName);
+      await createProduct(data, activeStaffName);
       showToast(`เพิ่มสินค้า "${data.name}" เข้าสู่ระบบเรียบร้อยแล้ว`);
     }
   };
@@ -164,7 +93,7 @@ function InventoryWorkspace() {
   const handleSeedSample = async () => {
     setSeeding(true);
     try {
-      const count = await seedSampleProducts(user.uid, staffDisplayName);
+      const count = await seedSampleProducts(activeStaffName);
       if (count > 0) {
         showToast(`นำเข้าข้อมูลสินค้าตัวอย่าง ${count} รายการเรียบร้อยแล้ว`);
       }
@@ -222,21 +151,27 @@ function InventoryWorkspace() {
           })}
         </nav>
 
-        <div className="p-4 border-t border-slate-200 space-y-3">
-          <div className="min-w-0">
-            <div className="text-xs text-slate-500">ผู้ใช้งานปัจจุบัน</div>
-            <div className="text-sm font-medium text-slate-900 truncate">
-              {staffDisplayName}
-            </div>
+        <div className="p-4 border-t border-slate-200 space-y-2">
+          <label htmlFor="sidebar-staff-name" className="block text-xs text-slate-500">
+            ชื่อพนักงานผู้ใช้งาน
+          </label>
+          <div className="relative">
+            <User className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              id="sidebar-staff-name"
+              type="text"
+              maxLength={100}
+              value={staffName}
+              onChange={(e) => setStaffName(e.target.value)}
+              onBlur={() => {
+                if (!staffName.trim()) {
+                  setStaffName(DEFAULT_STAFF_NAME);
+                }
+              }}
+              placeholder={DEFAULT_STAFF_NAME}
+              className="w-full pl-8 pr-3 py-1.5 text-sm font-medium text-slate-900 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
+            />
           </div>
-          <button
-            type="button"
-            onClick={signOut}
-            className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            ออกจากระบบ
-          </button>
         </div>
       </aside>
 
@@ -258,6 +193,9 @@ function InventoryWorkspace() {
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
+            <span className="md:hidden text-xs text-slate-600 truncate max-w-[110px]">
+              {activeStaffName}
+            </span>
             <button
               type="button"
               onClick={() => setActiveTab('scanner')}
@@ -265,14 +203,6 @@ function InventoryWorkspace() {
             >
               <QrCode className="w-4 h-4" />
               สแกน Barcode / QR
-            </button>
-            <button
-              type="button"
-              onClick={signOut}
-              className="md:hidden p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg"
-              aria-label="ออกจากระบบ"
-            >
-              <LogOut className="w-4 h-4" />
             </button>
           </div>
         </header>
@@ -400,7 +330,7 @@ function InventoryWorkspace() {
       <StockActionModal
         product={liveStockModalProduct}
         defaultType={stockModalType}
-        defaultStaffName={staffDisplayName}
+        defaultStaffName={activeStaffName}
         onClose={() => setStockModalProduct(null)}
         onSuccess={showToast}
       />
@@ -422,9 +352,7 @@ function InventoryWorkspace() {
 export default function App() {
   return (
     <ErrorBoundary>
-      <AuthProvider>
-        <InventoryWorkspace />
-      </AuthProvider>
+      <InventoryWorkspace />
     </ErrorBoundary>
   );
 }
