@@ -1,0 +1,300 @@
+{
+  "entities": {
+    "Store": {
+      "title": "Store",
+      "description": "Retail store workspace holding inventory products, members, and stock transactions.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Display name of the retail store or warehouse."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Firebase Auth UID of the store creator."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the store was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the store was last updated."
+        }
+      },
+      "required": ["name", "ownerId", "createdAt", "updatedAt"]
+    },
+    "StoreMember": {
+      "title": "StoreMember",
+      "description": "Authorized staff member record for a store workspace without PII.",
+      "type": "object",
+      "properties": {
+        "storeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent store identifier."
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the staff member."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Staff display name shown in transaction history."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["staff", "manager"],
+          "description": "Staff permission role inside the store."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the member joined."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the member record was updated."
+        }
+      },
+      "required": ["storeId", "uid", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Retail inventory SKU with barcode, stock quantity, and low-stock alert threshold.",
+      "type": "object",
+      "properties": {
+        "storeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent store identifier."
+        },
+        "barcode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Product Barcode or QR Code value."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Product name in Thai or English."
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Product category label."
+        },
+        "stock_quantity": {
+          "type": "integer",
+          "description": "Current stock quantity in warehouse (>= 0)."
+        },
+        "min_stock_alert": {
+          "type": "integer",
+          "description": "Low stock threshold; alerts when stock_quantity <= min_stock_alert."
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Unit of measure (e.g. ชิ้น, กล่อง, ขวด, แพ็ค)."
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Firebase Auth UID of the staff member who added the product."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when updated."
+        }
+      },
+      "required": [
+        "storeId",
+        "barcode",
+        "name",
+        "category",
+        "stock_quantity",
+        "min_stock_alert",
+        "unit",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StockTransaction": {
+      "title": "StockTransaction",
+      "description": "Immutable stock movement audit log for Stock In and Stock Out operations.",
+      "type": "object",
+      "properties": {
+        "storeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent store identifier."
+        },
+        "productId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Referenced product document ID."
+        },
+        "productName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Snapshot of the product name at transaction time."
+        },
+        "barcode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Snapshot of the product barcode at transaction time."
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Snapshot of the product unit at transaction time."
+        },
+        "type": {
+          "type": "string",
+          "enum": ["IN", "OUT"],
+          "description": "Movement type: IN (รับเข้า) or OUT (เบิกจ่าย)."
+        },
+        "quantity": {
+          "type": "integer",
+          "description": "Positive integer quantity moved (> 0)."
+        },
+        "previousStock": {
+          "type": "integer",
+          "description": "Stock quantity before the transaction."
+        },
+        "newStock": {
+          "type": "integer",
+          "description": "Stock quantity after the transaction."
+        },
+        "staffName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Name of the staff member performing the movement."
+        },
+        "staffUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Firebase Auth UID of the staff member."
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Optional movement note or reference."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the stock movement."
+        }
+      },
+      "required": [
+        "storeId",
+        "productId",
+        "productName",
+        "barcode",
+        "unit",
+        "type",
+        "quantity",
+        "previousStock",
+        "newStock",
+        "staffName",
+        "staffUid",
+        "note",
+        "createdAt"
+      ]
+    },
+    "UserPrivateProfile": {
+      "title": "UserPrivateProfile",
+      "description": "Owner-only PII record storing user email and display preferences.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Firebase Auth UID."
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 200,
+          "description": "User email address (PII)."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Staff display name."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/stores/{storeId}": {
+      "schema": { "$ref": "#/entities/Store" },
+      "description": "Store workspace root document."
+    },
+    "/stores/{storeId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/StoreMember" },
+      "description": "Authorized staff members for a store."
+    },
+    "/stores/{storeId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Products catalog and real-time stock quantities."
+    },
+    "/stores/{storeId}/stock_transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/StockTransaction" },
+      "description": "Immutable Stock In / Stock Out audit history."
+    },
+    "/users/{userId}/private/info": {
+      "schema": { "$ref": "#/entities/UserPrivateProfile" },
+      "description": "Owner-only private user profile storing PII."
+    }
+  }
+}

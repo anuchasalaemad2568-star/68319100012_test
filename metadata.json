@@ -1,0 +1,6 @@
+{
+  "name": "[รหัสนักศึกษา]_test — ระบบจัดการสต็อกและคลังสินค้า",
+  "description": "ระบบจัดการสต็อกและคลังสินค้าสำหรับร้านค้าปลีก รองรับสแกน Barcode/QR Code บันทึกรับเข้า-เบิกจ่าย และอัปเดตข้อมูลแบบ Real-time",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
